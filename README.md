@@ -22,32 +22,33 @@ Sutartis veikia kaip neutralus tarpininkas (escrow): ji laiko nuomos mokestį ir
 
 ```mermaid
 flowchart TD
-    L["<b>Listed</b><br/>daiktas paskelbtas"]
-    R["<b>Reserved</b><br/>sumokėta nuoma + užstatas"]
-    A["<b>Active</b><br/>daiktas pas nuomininką"]
-    T["<b>Returned</b><br/>laukia savininko patikros"]
-    D["<b>Disputed</b><br/>sprendžia arbitras"]
-    C["<b>Completed</b><br/>lėšos paskirstytos"]
-    X["<b>Cancelled</b><br/>pinigai grąžinti nuomininkui"]
+  L["<b>Listed</b><br/>daiktas paskelbtas"]
+  R["<b>Reserved</b><br/>sumokėta nuoma + užstatas"]
+  A["<b>Active</b><br/>daiktas pas nuomininką"]
+  T["<b>Returned</b><br/>laukia savininko patikros"]
+  D["<b>Disputed</b><br/>sprendžia arbitras"]
+  C["<b>Completed</b><br/>lėšos paskirstytos"]
+  X["<b>Cancelled</b><br/>pinigai grąžinti nuomininkui"]
 
-    L -->|"reserve()"| R
-    R -->|"confirmHandover()"| A
-    A -->|"markReturned()"| T
-    T -->|"confirmReturn()<br/>finalizeAfterTimeout() ⏱"| C
+  L -->|"reserve()"| R
+  R -->|"confirmHandover()"| A
+  A -->|"markReturned()"| T
+  T -->|"confirmReturn()<br/>finalizeAfterTimeout() ⏱"| C
 
-    R -->|"cancelReservation()"| X
-    T -->|"openDispute()"| D
-    D -->|"resolveDispute()"| C
-    A -.->|"claimDeposit() ⏱"| C
+  R -->|"cancelReservation()"| X
+  T -->|"openDispute()"| D
+  D -->|"resolveDispute()"| C
+  A -.->|"claimDeposit() ⏱"| C
+  D -.->|"finalizeDisputeAfterTimeout() ⏱"| C
 
-    classDef normal fill:#eef2ff,stroke:#6366f1,color:#111
-    classDef final fill:#dcfce7,stroke:#16a34a,color:#111
-    classDef cancel fill:#fee2e2,stroke:#dc2626,color:#111
-    classDef dispute fill:#fef9c3,stroke:#ca8a04,color:#111
-    class L,R,A,T normal
-    class C final
-    class X cancel
-    class D dispute
+  classDef normal fill:#eef2ff,stroke:#6366f1,color:#111
+  classDef final fill:#dcfce7,stroke:#16a34a,color:#111
+  classDef cancel fill:#fee2e2,stroke:#dc2626,color:#111
+  classDef dispute fill:#fef9c3,stroke:#ca8a04,color:#111
+  class L,R,A,T normal
+  class C final
+  class X cancel
+  class D dispute
 ```
 
 Punktyrinė rodyklė su ⏱ – veiksmas galimas tik praėjus terminui. Žalia – sėkminga pabaiga, raudona – atšaukta, geltona – ginčas.
@@ -67,6 +68,7 @@ Galutinės būsenos: **`Completed`** (lėšos paskirstytos) ir **`Cancelled`** (
 | 6 | Grąžinimo patvirtinimas | `confirmReturn()` | savininkas | `Returned → Completed` | Nuoma → savininkui, užstatas → nuomininkui |
 | 7 | Ginčo pradžia | `openDispute(claimedDamage)` | savininkas | `Returned → Disputed` | `0 < žala ≤ užstatas` |
 | 8 | Ginčo sprendimas | `resolveDispute(damageToOwner)` | arbitras | `Disputed → Completed` | Nuoma + `damageToOwner` → savininkui, likęs užstatas → nuomininkui |
+| 8a | Arbitras nereaguoja *(v0.3)* | `finalizeDisputeAfterTimeout()` | savininkas arba nuomininkas | `Disputed → Completed` | Po `disputedAt + 7 d.`: nuoma → savininkui, visas užstatas → nuomininkui (žala nepatvirtinta) |
 | 9 | Negrąžintas daiktas | `claimDeposit()` | savininkas | `Active → Completed` | Po `dueTime + 1 d.`: nuoma + visas užstatas → savininkui |
 | 10 | Savininkas nereaguoja | `finalizeAfterTimeout()` | nuomininkas | `Returned → Completed` | Po `returnedAt + 3 d.`: kaip 6 žingsnyje |
 | 11 | Lėšų atsiėmimas | `withdraw()` | bet kas, turintis įskaitytų lėšų | – | Išmoka `pendingWithdrawals[msg.sender]` |
@@ -165,7 +167,7 @@ sequenceDiagram
 | Savininkas neperduoda daikto | `Reserved` | Nuomininkas bet kada atšaukia ir atgauna visą sumą |
 | Nuomininkas negrąžina daikto | `Active` | Po `dueTime + 1 d.` savininkas pasiima nuomą + užstatą (`claimDeposit`) |
 | Savininkas nepatvirtina grąžinimo | `Returned` | Po 3 d. nuomininkas užbaigia nuomą ir atgauna užstatą (`finalizeAfterTimeout`) |
-| Arbitras nesprendžia ginčo | `Disputed` | **Lėšos lieka užrakintos.** Žinomas apribojimas; galima tobulinti (pvz., ginčo terminas su numatytuoju sprendimu) |
+| Arbitras nesprendžia ginčo | `Disputed` | Po 7 d. savininkas arba nuomininkas užbaigia ginčą (`finalizeDisputeAfterTimeout`): nuoma savininkui, visas užstatas nuomininkui. *(v0.2 versijoje lėšos likdavo užrakintos – ištaisyta v0.3, žr. [docs/ai-review.md](docs/ai-review.md))* |
 | Kas nors neatsiima lėšų | `Completed` / `Cancelled` | Lėšos lieka įskaitytos ir gali būti atsiimtos bet kada |
 
 - **Laikas:** terminai remiasi `block.timestamp`. Blokų gamintojas gali jį paslinkti keliomis sekundėmis, bet terminams, matuojamiems dienomis, tai nesvarbu.
@@ -195,6 +197,8 @@ Interneto sąsaja (`frontend/`) leidžia kiekvienam dalyviui per MetaMask matyti
 - **Transakcijos eiga** – „patvirtinkite MetaMask'e…“ → „laukiama patvirtinimo bloke…“ (su tx hash) → „patvirtinta“ (bloko numeris ir `gasUsed`); po to duomenys atnaujinami.
 - **Klaidos** – atskiriama, ar transakcija atmesta piniginėje, ar ją atmetė sutartis (rodoma `require` priežastis, pvz. „Tik savininkas“).
 - **Paskyros keitimas** – pakeitus paskyrą MetaMask'e, vaidmuo, duomenys ir veiksmai atsinaujina automatiškai; pakeitus tinklą – puslapis perkraunamas.
+- **Automatinis atnaujinimas** *(v0.3)* – kai tinkle atsiranda naujas blokas (pvz. veiksmą atliko kitas dalyvis kitame lange), duomenys atsinaujina be paspaudimo.
+- **Skaitymas tiesiai iš Hardhat** *(v0.3)* – vietiniame tinkle duomenys skaitomi per `JsonRpcProvider` (`http://127.0.0.1:8545`), o MetaMask naudojamas tik transakcijoms pasirašyti. Taip išvengiama MetaMask talpyklos problemos perkrovus `hardhat node`.
 - **Prisitaikymas** prie mažų ekranų ir tamsi tema (pagal sistemos nustatymą).
 
 ### GUI veiksmai ir sutarties funkcijos
@@ -212,13 +216,16 @@ Interneto sąsaja (`frontend/`) leidžia kiekvienam dalyviui per MetaMask matyti
 | **Užbaigti (savininkas nereaguoja)**  | Nuomininkas | `Returned`, po `returnedAt + 3 d.` | `finalizeAfterTimeout()` |
 | Savininkui skirti, ETH + **Išspręsti ginčą** | Arbitras | `Disputed` | `resolveDispute(wei)` |
 | **Atsiimti lėšas** | kas turi neatsiimtų lėšų | `pendingWithdrawals > 0` | `withdraw()` |
+| **Užbaigti ginčą (arbitras nereaguoja)** ⏱ | Savininkas, Nuomininkas | `Disputed`, po `disputedAt + 7 d.` | `finalizeDisputeAfterTimeout()` |
 
 ## 10. Projekto struktūra
 
 ```
 contracts/Rental.sol        – išmanioji sutartis
+contracts/test/ReentrantRenter.sol – piktavališka sutartis tik reentrancy testui (v0.3)
 test/Rental.test.js         – automatiniai sutarties testai (Hardhat + Chai)
 scripts/deploy.js           – diegimas; įrašo adresą ir ABI į frontend/src/contract.json
+scripts/v03/                – v0.3 bandymai: užrakintų lėšų demonstracija, gas palyginimas
 frontend/
   index.html                – sąsajos struktūra
   src/main.js               – DApp logika (ethers.js + MetaMask)
@@ -226,6 +233,7 @@ frontend/
   src/contract.json         – sugeneruojamas diegiant (į Git nekeliamas)
 docs/
   EKRANVAIZDZIAI.md         – rankinio patikrinimo ekrano nuotraukos ir aprašas
+  ai-review.md              – v0.3 DI peržiūra, sprendimai ir v0.2 / v0.3 palyginimas
   img/                      – ekrano nuotraukos
 hardhat.config.js
 ```
@@ -305,10 +313,8 @@ Naujam nuomos ciklui pakanka iš naujo paleisti diegimą (2 terminale) ir perkra
 | Problema | Priežastis | Sprendimas |
 |---|---|---|
 | `could not decode result data` | Tuo adresu nėra sutarties (perkrautas `hardhat node`, bet neįdiegta iš naujo) arba MetaMask'e pasirinktas ne Hardhat tinklas | Paleisti deploy; MetaMask'e pasirinkti Hardhat Local |
-| `Transaction failed` / `could not coalesce error` po `hardhat node` perkrovimo | MetaMask prisimena seną paskyros nonce | Kiekvienai paskyrai: Settings → Developer tools → Delete activity and nonce data
-
-
- Po sėkmingos transakcijos rodomi seni duomenys (kita būsena, kitas nuomininkas).  MetaMask talpina skaitymo rezultatus pagal bloko numerį; perkrovus tinklą numeriai kartojasi.  Po deploy „peršokti“ senus blokus: `npx hardhat console --network localhost` → `await network.provider.send("hardhat_mine", ["0x3e8"])`.
+| `Transaction failed` / `could not coalesce error` po `hardhat node` perkrovimo | MetaMask prisimena seną paskyros nonce | Kiekvienai paskyrai: Settings → Developer tools → **Delete activity and nonce data** |
+| *(tik v0.2)* Po sėkmingos transakcijos rodomi seni duomenys (kita būsena, kitas nuomininkas) | MetaMask talpina skaitymo rezultatus pagal bloko numerį; perkrovus tinklą numeriai kartojasi | v0.3 sąsaja skaito duomenis tiesiai iš Hardhat node. v0.2 versijoje: po deploy `npx hardhat console --network localhost` → `await network.provider.send("hardhat_mine", ["0x3e8"])` |
 
 ## 12. Testavimas
 
@@ -318,7 +324,7 @@ Naujam nuomos ciklui pakanka iš naujo paleisti diegimą (2 terminale) ir perkra
 npx hardhat test
 ```
 
-Rezultatas: **26 passing**.
+Rezultatas: **34 passing** (v0.2 – 26; v0.3 pridėti 8 testai, žr. [docs/ai-review.md](docs/ai-review.md)).
 
 | Grupė | Kas tikrinama |
 |---|---|
@@ -330,6 +336,8 @@ Rezultatas: **26 passing**.
 | Ginčas | Arbitras skiria dalį užstato; negali skirti daugiau nei pareikalauta |
 | Terminai (`time.increase`) | Savininkas pasiima užstatą po termino + 1 d.; pavėluotas grąžinimas pažymimas įvykyje; nuomininkas užbaigia, jei savininkas nereaguoja 3 d. |
 | Lėšų apskaita | Negalima atsiimti du kartus; svetimas negali atsiimti; negalima užbaigti nuomos du kartus; sutarties balansas = neatsiimtų lėšų suma |
+| Ginčo terminas *(v0.3)* | Prieš 7 d. užbaigti negalima; po termino užbaigia savininkas arba nuomininkas; svetimas ir arbitras – ne; pavėlavęs arbitras dar gali spręsti, kol neužbaigta; lėšos nebeužstringa |
+| Reentrancy *(v0.3)* | Piktavališka sutartis (`ReentrantRenter`) bando pakartotinai iškviesti `withdraw()` – nepavyksta, išmokama tik vieną kartą |
 
 Kiekvienas atmetimo testas taip pat patikrina, kad atmestas veiksmas nepakeitė būsenos ar apskaitos.
 
@@ -360,14 +368,15 @@ Visi scenarijai patikrinti rankiniu būdu su trimis MetaMask paskyromis. Ekrano 
 | Perdavimo patvirtinimas | `confirmHandover()` | 75 172 |
 | Grąžinimas | `markReturned()` | 54 663 |
 | Grąžinimo patvirtinimas | `confirmReturn()` | 76 059 |
-| Žalos pareiškimas | `openDispute()` | 52 495 |
+| Žalos pareiškimas | `openDispute()` | 74 675 *(v0.2: 52 495 – v0.3 papildomai įrašomas `disputedAt`)* |
 | Ginčo sprendimas | `resolveDispute()` | 78 583 |
 | Rezervacijos atšaukimas | `cancelReservation()` | 53 486 |
 | Lėšų atsiėmimas | `withdraw()` | 30 433 |
+| Ginčo užbaigimas po termino *(v0.3)* | `finalizeDisputeAfterTimeout()` | 78 903 |
 
 
 ## 13. Šaltiniai ir DI naudojimas
 
 - [Solidity dokumentacija](https://docs.soliditylang.org/), [Hardhat](https://hardhat.org/docs), [ethers.js v6](https://docs.ethers.org/v6/), [MetaMask](https://docs.metamask.io/), [Vite](https://vite.dev/).
 - Sąsajos spalvų paletė ir elementų stilius perimti iš ankstesnio savo projekto (`zaidimas.css`).
-- DI pagalba: Naudota Claude Oppus 5.5 pagalbai rašant README.md, EKRANVAIZDZIAI.md, diagramų klaidų patikrinimui.
+- DI naudojimas: Naudota Claude Oppus 5.5 pagalbai rašant README.md, EKRANVAIZDZIAI.md, diagramų klaidų patikrinimui ir v0.3 peržiūra ([docs/ai-review.md](docs/ai-review.md)).

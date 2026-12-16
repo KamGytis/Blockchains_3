@@ -40,7 +40,7 @@ describe("Rental", function () {
     return f;
   }
 
-
+  // ----------------------------------------------------------------
   describe("Diegimas", function () {
     it("nustato pradinius duomenis", async function () {
       const { rental, owner, arbiter } = await loadFixture(deployFixture);
@@ -57,17 +57,17 @@ describe("Rental", function () {
       const [owner] = await ethers.getSigners();
       const Rental = await ethers.getContractFactory("Rental");
       await expect(Rental.deploy(owner.address, "X", PRICE, DEPOSIT))
-        .to.be.revertedWith("Arbitras negali buti savininkas");
+          .to.be.revertedWith("Arbitras negali buti savininkas");
     });
   });
 
-
+  // ----------------------------------------------------------------
   describe("Sėkminga eiga", function () {
     it("rezervacija → perdavimas → grąžinimas → patvirtinimas → atsiėmimas", async function () {
       const { rental, owner, renter } = await loadFixture(deployFixture);
 
       await expect(rental.connect(renter).reserve(DAYS, { value: TOTAL }))
-        .to.emit(rental, "Reserved").withArgs(renter.address, DAYS, RENT, DEPOSIT);
+          .to.emit(rental, "Reserved").withArgs(renter.address, DAYS, RENT, DEPOSIT);
       expect(await rental.state()).to.equal(State.Reserved);
       expect(await ethers.provider.getBalance(rental.target)).to.equal(TOTAL);
 
@@ -75,26 +75,26 @@ describe("Rental", function () {
       expect(await rental.state()).to.equal(State.Active);
 
       await expect(rental.connect(renter).markReturned())
-        .to.emit(rental, "MarkedReturned").withArgs(await time.latest() + 1, false);
+          .to.emit(rental, "MarkedReturned").withArgs(await time.latest() + 1, false);
       expect(await rental.state()).to.equal(State.Returned);
 
       await expect(rental.connect(owner).confirmReturn())
-        .to.emit(rental, "ReturnConfirmed").withArgs(RENT, DEPOSIT);
+          .to.emit(rental, "ReturnConfirmed").withArgs(RENT, DEPOSIT);
       expect(await rental.state()).to.equal(State.Completed);
 
       expect(await rental.pendingWithdrawals(owner.address)).to.equal(RENT);
       expect(await rental.pendingWithdrawals(renter.address)).to.equal(DEPOSIT);
 
       await expect(rental.connect(owner).withdraw())
-        .to.changeEtherBalances([owner, rental], [RENT, -RENT]);
+          .to.changeEtherBalances([owner, rental], [RENT, -RENT]);
       await expect(rental.connect(renter).withdraw())
-        .to.changeEtherBalances([renter, rental], [DEPOSIT, -DEPOSIT]);
+          .to.changeEtherBalances([renter, rental], [DEPOSIT, -DEPOSIT]);
 
       expect(await ethers.provider.getBalance(rental.target)).to.equal(0n);
     });
   });
 
-
+  // ----------------------------------------------------------------
   describe("Teisės", function () {
     it("tik savininkas gali patvirtinti perdavimą", async function () {
       const { rental, renter, stranger } = await loadFixture(reservedFixture);
@@ -125,30 +125,30 @@ describe("Rental", function () {
     it("savininkas ir arbitras negali nuomotis", async function () {
       const { rental, owner, arbiter } = await loadFixture(deployFixture);
       await expect(rental.connect(owner).reserve(DAYS, { value: TOTAL }))
-        .to.be.revertedWith("Savininkas negali nuomotis");
+          .to.be.revertedWith("Savininkas negali nuomotis");
       await expect(rental.connect(arbiter).reserve(DAYS, { value: TOTAL }))
-        .to.be.revertedWith("Arbitras negali nuomotis");
+          .to.be.revertedWith("Arbitras negali nuomotis");
     });
 
     it("svetimas negali atšaukti rezervacijos", async function () {
       const { rental, stranger } = await loadFixture(reservedFixture);
       await expect(rental.connect(stranger).cancelReservation())
-        .to.be.revertedWith("Tik nuomininkas arba savininkas");
+          .to.be.revertedWith("Tik nuomininkas arba savininkas");
     });
   });
 
-
+  // ----------------------------------------------------------------
   describe("Netinkami duomenys ir veiksmų tvarka", function () {
     it("atmeta netinkamą sumą ir netinkamą dienų skaičių", async function () {
       const { rental, renter } = await loadFixture(deployFixture);
       await expect(rental.connect(renter).reserve(DAYS, { value: TOTAL - 1n }))
-        .to.be.revertedWith("Netinkama suma");
+          .to.be.revertedWith("Netinkama suma");
       await expect(rental.connect(renter).reserve(DAYS, { value: TOTAL + 1n }))
-        .to.be.revertedWith("Netinkama suma");
+          .to.be.revertedWith("Netinkama suma");
       await expect(rental.connect(renter).reserve(0, { value: DEPOSIT }))
-        .to.be.revertedWith("Netinkamas dienu skaicius");
+          .to.be.revertedWith("Netinkamas dienu skaicius");
       await expect(rental.connect(renter).reserve(31, { value: PRICE * 31n + DEPOSIT }))
-        .to.be.revertedWith("Netinkamas dienu skaicius");
+          .to.be.revertedWith("Netinkamas dienu skaicius");
       expect(await rental.state()).to.equal(State.Listed);
       expect(await rental.renter()).to.equal(ethers.ZeroAddress);
     });
@@ -156,7 +156,7 @@ describe("Rental", function () {
     it("negalima rezervuoti antrą kartą", async function () {
       const { rental, stranger } = await loadFixture(reservedFixture);
       await expect(rental.connect(stranger).reserve(DAYS, { value: TOTAL }))
-        .to.be.revertedWith("Netinkama busena");
+          .to.be.revertedWith("Netinkama busena");
     });
 
     it("negalima grąžinti, kol daiktas neperduotas", async function () {
@@ -177,17 +177,17 @@ describe("Rental", function () {
     it("žala negali viršyti užstato", async function () {
       const { rental, owner } = await loadFixture(returnedFixture);
       await expect(rental.connect(owner).openDispute(DEPOSIT + 1n))
-        .to.be.revertedWith("Zala virsija uzstata");
+          .to.be.revertedWith("Zala virsija uzstata");
       await expect(rental.connect(owner).openDispute(0)).to.be.revertedWith("Zala turi buti > 0");
     });
   });
 
-
+  // ----------------------------------------------------------------
   describe("Atšaukimas", function () {
     it("nuomininkas atšaukia ir atgauna visą sumą", async function () {
       const { rental, renter } = await loadFixture(reservedFixture);
       await expect(rental.connect(renter).cancelReservation())
-        .to.emit(rental, "ReservationCancelled").withArgs(renter.address, TOTAL);
+          .to.emit(rental, "ReservationCancelled").withArgs(renter.address, TOTAL);
       expect(await rental.state()).to.equal(State.Cancelled);
       await expect(rental.connect(renter).withdraw()).to.changeEtherBalance(renter, TOTAL);
     });
@@ -205,7 +205,7 @@ describe("Rental", function () {
     });
   });
 
-
+  // ----------------------------------------------------------------
   describe("Ginčas", function () {
     it("arbitras skiria dalį užstato savininkui", async function () {
       const { rental, owner, arbiter, renter } = await loadFixture(returnedFixture);
@@ -213,14 +213,14 @@ describe("Rental", function () {
       const award = ethers.parseEther("0.04");
 
       await expect(rental.connect(owner).openDispute(claim))
-        .to.emit(rental, "DisputeOpened").withArgs(claim);
+          .to.emit(rental, "DisputeOpened").withArgs(claim);
       expect(await rental.state()).to.equal(State.Disputed);
 
       await expect(rental.connect(arbiter).resolveDispute(claim + 1n))
-        .to.be.revertedWith("Daugiau nei pareikalauta");
+          .to.be.revertedWith("Daugiau nei pareikalauta");
 
       await expect(rental.connect(arbiter).resolveDispute(award))
-        .to.emit(rental, "DisputeResolved").withArgs(award, DEPOSIT - award);
+          .to.emit(rental, "DisputeResolved").withArgs(award, DEPOSIT - award);
 
       expect(await rental.state()).to.equal(State.Completed);
       expect(await rental.pendingWithdrawals(owner.address)).to.equal(RENT + award);
@@ -228,7 +228,7 @@ describe("Rental", function () {
     });
   });
 
-
+  // ----------------------------------------------------------------
   describe("Terminai", function () {
     it("savininkas pasiima užstatą, jei daiktas negrąžintas po termino + GRACE", async function () {
       const { rental, owner, renter } = await loadFixture(activeFixture);
@@ -237,10 +237,11 @@ describe("Rental", function () {
 
       await time.increase(Number(DAYS) * DAY + DAY + 1);
       await expect(rental.connect(owner).claimDeposit())
-        .to.emit(rental, "DepositClaimed").withArgs(RENT + DEPOSIT);
+          .to.emit(rental, "DepositClaimed").withArgs(RENT + DEPOSIT);
 
       expect(await rental.pendingWithdrawals(owner.address)).to.equal(TOTAL);
       expect(await rental.pendingWithdrawals(renter.address)).to.equal(0n);
+      // nuomininkas nebegali "grąžinti" po to
       await expect(rental.connect(renter).markReturned()).to.be.revertedWith("Netinkama busena");
     });
 
@@ -255,18 +256,18 @@ describe("Rental", function () {
       const { rental, owner, renter } = await loadFixture(returnedFixture);
 
       await expect(rental.connect(renter).finalizeAfterTimeout())
-        .to.be.revertedWith("Savininkas dar turi laiko");
+          .to.be.revertedWith("Savininkas dar turi laiko");
 
       await time.increase(3 * DAY + 1);
       await expect(rental.connect(renter).finalizeAfterTimeout())
-        .to.emit(rental, "AutoCompleted").withArgs(RENT, DEPOSIT);
+          .to.emit(rental, "AutoCompleted").withArgs(RENT, DEPOSIT);
 
       expect(await rental.pendingWithdrawals(owner.address)).to.equal(RENT);
       expect(await rental.pendingWithdrawals(renter.address)).to.equal(DEPOSIT);
     });
   });
 
-
+  // ----------------------------------------------------------------
   describe("Lėšų apskaita", function () {
     it("negalima atsiimti du kartus", async function () {
       const { rental, owner } = await loadFixture(returnedFixture);
@@ -293,9 +294,97 @@ describe("Rental", function () {
       await rental.connect(owner).openDispute(DEPOSIT);
       await rental.connect(arbiter).resolveDispute(DEPOSIT / 4n);
       const pending =
-        (await rental.pendingWithdrawals(owner.address)) +
-        (await rental.pendingWithdrawals(renter.address));
+          (await rental.pendingWithdrawals(owner.address)) +
+          (await rental.pendingWithdrawals(renter.address));
       expect(await ethers.provider.getBalance(rental.target)).to.equal(pending);
+    });
+  });
+
+  // ----------------------------------------------------------------
+  // v0.3 – DI peržiūros metu pridėti testai
+  // ----------------------------------------------------------------
+  async function disputedFixture() {
+    const f = await returnedFixture();
+    await f.rental.connect(f.owner).openDispute(DEPOSIT / 2n);
+    return f;
+  }
+
+  describe("v0.3: ginčo terminas (arbitras nereaguoja)", function () {
+    it("pradedant ginčą įrašomas jo laikas", async function () {
+      const { rental } = await loadFixture(disputedFixture);
+      expect(await rental.disputedAt()).to.equal(BigInt(await time.latest()));
+    });
+
+    it("prieš DISPUTE_PERIOD ginčo užbaigti negalima", async function () {
+      const { rental, owner, renter } = await loadFixture(disputedFixture);
+      await time.increase(7 * DAY - 10);
+      await expect(rental.connect(owner).finalizeDisputeAfterTimeout())
+          .to.be.revertedWith("Arbitras dar turi laiko");
+      await expect(rental.connect(renter).finalizeDisputeAfterTimeout())
+          .to.be.revertedWith("Arbitras dar turi laiko");
+      expect(await rental.state()).to.equal(State.Disputed);
+    });
+
+    it("po DISPUTE_PERIOD nuomininkas užbaigia: nuoma savininkui, visas užstatas nuomininkui", async function () {
+      const { rental, owner, renter } = await loadFixture(disputedFixture);
+      await time.increase(7 * DAY + 1);
+      await expect(rental.connect(renter).finalizeDisputeAfterTimeout())
+          .to.emit(rental, "DisputeTimedOut").withArgs(renter.address, RENT, DEPOSIT);
+      expect(await rental.state()).to.equal(State.Completed);
+      expect(await rental.pendingWithdrawals(owner.address)).to.equal(RENT);
+      expect(await rental.pendingWithdrawals(renter.address)).to.equal(DEPOSIT);
+
+      // lėšos nebėra užrakintos – abu atsiima, sutarties balansas 0
+      await rental.connect(owner).withdraw();
+      await rental.connect(renter).withdraw();
+      expect(await ethers.provider.getBalance(rental.target)).to.equal(0n);
+    });
+
+    it("po DISPUTE_PERIOD ginčą gali užbaigti ir savininkas", async function () {
+      const { rental, owner } = await loadFixture(disputedFixture);
+      await time.increase(7 * DAY + 1);
+      await expect(rental.connect(owner).finalizeDisputeAfterTimeout())
+          .to.emit(rental, "DisputeTimedOut");
+    });
+
+    it("svetimas ir arbitras ginčo per terminą užbaigti negali", async function () {
+      const { rental, arbiter, stranger } = await loadFixture(disputedFixture);
+      await time.increase(7 * DAY + 1);
+      await expect(rental.connect(stranger).finalizeDisputeAfterTimeout())
+          .to.be.revertedWith("Tik savininkas arba nuomininkas");
+      await expect(rental.connect(arbiter).finalizeDisputeAfterTimeout())
+          .to.be.revertedWith("Tik savininkas arba nuomininkas");
+    });
+
+    it("pavėlavęs arbitras dar gali spręsti, kol ginčas neužbaigtas; po užbaigimo – nebe", async function () {
+      const { rental, owner, arbiter } = await loadFixture(disputedFixture);
+      await time.increase(7 * DAY + 1);
+      await rental.connect(owner).finalizeDisputeAfterTimeout();
+      await expect(rental.connect(arbiter).resolveDispute(0)).to.be.revertedWith("Netinkama busena");
+    });
+
+    it("ginčo užbaigti negalima, jei ginčo nėra", async function () {
+      const { rental, owner } = await loadFixture(returnedFixture);
+      await time.increase(30 * DAY);
+      await expect(rental.connect(owner).finalizeDisputeAfterTimeout())
+          .to.be.revertedWith("Netinkama busena");
+    });
+  });
+
+  describe("v0.3: reentrancy ataka per withdraw() (atkuriamas bandymas)", function () {
+    it("piktavališka sutartis negali atsiimti lėšų du kartus", async function () {
+      const { rental } = await loadFixture(deployFixture);
+      const Attacker = await ethers.getContractFactory("ReentrantRenter");
+      const attacker = await Attacker.deploy(rental.target);
+
+      await attacker.reserveAndCancel(DAYS, { value: TOTAL });
+      expect(await rental.pendingWithdrawals(attacker.target)).to.equal(TOTAL);
+
+      await expect(attacker.attack()).to.changeEtherBalances([attacker, rental], [TOTAL, -TOTAL]);
+      expect(await attacker.reentryAttempts()).to.equal(1n);   // bandė įeiti pakartotinai
+      expect(await attacker.reentrySucceeded()).to.equal(false); // bet nepavyko
+      expect(await rental.pendingWithdrawals(attacker.target)).to.equal(0n);
+      expect(await ethers.provider.getBalance(rental.target)).to.equal(0n);
     });
   });
 });

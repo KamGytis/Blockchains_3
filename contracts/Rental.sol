@@ -1,3 +1,4 @@
+// SPDX-License-Identifier: MIT
 pragma solidity ^0.8.28;
 
 /// @title Daikto nuoma su užstatu
@@ -23,6 +24,9 @@ contract Rental {
     uint256 public constant GRACE_PERIOD = 1 days;
     /// @notice Kiek laiko savininkas turi patvirtinti grąžinimą arba pareikšti žalą.
     uint256 public constant CONFIRM_PERIOD = 3 days;
+    /// @notice Kiek laiko arbitras turi išspręsti ginčą. Po to bet kuri ginčo šalis
+    ///         gali jį užbaigti numatytuoju sprendimu (žala nepripažįstama).
+    uint256 public constant DISPUTE_PERIOD = 7 days;
 
     // Dalyviai ir duomenys
     address public immutable owner;
@@ -40,6 +44,7 @@ contract Rental {
     uint256 public dueTime;
     uint256 public returnedAt;
     uint256 public claimedDamage;
+    uint256 public disputedAt;
 
     State public state;
 
@@ -56,6 +61,7 @@ contract Rental {
     event DepositClaimed(uint256 toOwner);
     event AutoCompleted(uint256 toOwner, uint256 toRenter);
     event Withdrawn(address indexed who, uint256 amount);
+    event DisputeTimedOut(address indexed by, uint256 toOwner, uint256 toRenter);
 
     modifier onlyOwner() {
         require(msg.sender == owner, "Tik savininkas");
@@ -97,9 +103,9 @@ contract Rental {
     }
 
     function updateTerms(uint256 _pricePerDay, uint256 _deposit)
-        external
-        onlyOwner
-        inState(State.Listed)
+    external
+    onlyOwner
+    inState(State.Listed)
     {
         require(_pricePerDay > 0, "Kaina turi buti > 0");
         pricePerDay = _pricePerDay;
@@ -163,6 +169,7 @@ contract Rental {
         require(_claimedDamage > 0, "Zala turi buti > 0");
         require(_claimedDamage <= depositHeld, "Zala virsija uzstata");
         claimedDamage = _claimedDamage;
+        disputedAt = block.timestamp;
         state = State.Disputed;
         emit DisputeOpened(_claimedDamage);
     }
@@ -172,6 +179,16 @@ contract Rental {
         require(_damageToOwner <= claimedDamage, "Daugiau nei pareikalauta");
         (, uint256 toRenter) = _settle(_damageToOwner);
         emit DisputeResolved(_damageToOwner, toRenter);
+    }
+
+    /// @notice Arbitras per DISPUTE_PERIOD neišsprendė ginčo: savininkas arba nuomininkas
+    ///         užbaigia ginčą numatytuoju sprendimu – nuoma savininkui, visas užstatas
+    ///         nuomininkui (pareikalauta žala nepatvirtinta).
+    function finalizeDisputeAfterTimeout() external inState(State.Disputed) {
+        require(msg.sender == owner || msg.sender == renter, "Tik savininkas arba nuomininkas");
+        require(block.timestamp > disputedAt + DISPUTE_PERIOD, "Arbitras dar turi laiko");
+        (uint256 toOwner, uint256 toRenter) = _settle(0);
+        emit DisputeTimedOut(msg.sender, toOwner, toRenter);
     }
 
     /// @notice Nuomininkas negrąžino daikto iki termino + GRACE_PERIOD:
@@ -203,22 +220,22 @@ contract Rental {
     }
 
     function getDetails()
-        external
-        view
-        returns (
-            address _owner,
-            address _arbiter,
-            address _renter,
-            string memory _itemName,
-            uint256 _pricePerDay,
-            uint256 _deposit,
-            uint256 _rentalDays,
-            uint256 _startTime,
-            uint256 _dueTime,
-            uint256 _returnedAt,
-            uint256 _claimedDamage,
-            State _state
-        )
+    external
+    view
+    returns (
+        address _owner,
+        address _arbiter,
+        address _renter,
+        string memory _itemName,
+        uint256 _pricePerDay,
+        uint256 _deposit,
+        uint256 _rentalDays,
+        uint256 _startTime,
+        uint256 _dueTime,
+        uint256 _returnedAt,
+        uint256 _claimedDamage,
+        State _state
+    )
     {
         return (
             owner, arbiter, renter, itemName, pricePerDay, deposit,

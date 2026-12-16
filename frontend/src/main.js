@@ -7,7 +7,10 @@ const STATE_NAMES = ["Listed", "Reserved", "Active", "Returned", "Disputed", "Co
 const DAY = 24 * 60 * 60;
 const GRACE_PERIOD = 1 * DAY;
 const CONFIRM_PERIOD = 3 * DAY;
+const DISPUTE_PERIOD = 7 * DAY;   // v0.3: tiek laiko arbitras turi išspręsti ginčą
 const MAX_DAYS = 30;
+// v0.3: vietiniame tinkle duomenis skaitom tiesiai iš Hardhat node, aplenkdami MetaMask talpyklą
+const LOCAL_RPC = "http://127.0.0.1:8545";
 
 const $ = (id) => document.getElementById(id);
 const connectBtn = $("connectBtn");
@@ -18,13 +21,17 @@ const buttons = {};
 for (const id of [
     "reserveBtn", "returnBtn", "finalizeBtn", "handoverBtn", "confirmReturnBtn",
     "claimDepositBtn", "disputeBtn", "resolveBtn", "cancelBtn", "withdrawBtn",
+    "finalizeDisputeBtn",
 ]) {
     buttons[id] = $(id);
 }
 
-let provider;
+let provider;        // MetaMask – transakcijų pasirašymui
 let signer;
-let contract;
+let contract;        // sutartis su signer – transakcijoms
+let reader;          // v0.3: skaitymui (Hardhat node tiesiogiai arba MetaMask kitame tinkle)
+let readContract;    // v0.3: sutartis su reader – tik skaitymui
+let busy = false;    // v0.3: kol vyksta transakcija, automatinis atnaujinimas nevykdomas
 let ctx = null; // { d, me, role, state, pending, now }
 
 function shortAddr(a) {
@@ -83,7 +90,8 @@ function parseEth(text) {
 }
 
 async function refresh() {
-    const d = await contract.getDetails();
+    const d = await readContract.getDetails();
+    const disputedAt = await readContract.disputedAt();
     const me = (await signer.getAddress()).toLowerCase();
 
     let role;
@@ -113,12 +121,13 @@ async function refresh() {
     renderAddr($("arbiter"), d._arbiter, me);
     renderAddr($("account"), await signer.getAddress(), me);
 
-    const pending = await contract.pendingWithdrawals(me);
+    const pending = await readContract.pendingWithdrawals(me);
     $("pending").textContent = ethers.formatEther(pending);
 
-    const now = (await provider.getBlock("latest")).timestamp;
+    const now = (await reader.getBlock("latest")).timestamp;
 
-    ctx = { d, me, role, state, pending, now };
+    ctx = { d, disputedAt, me, role, state, pending, now };
+    $("message").textContent = "";
     render();
 }
 function render() {
@@ -190,10 +199,19 @@ function renderNextStep() {
             Arbitras: "Daiktas grąžintas, laukiama savininko patikros.",
         }[role];
     } else if (state === "Disputed") {
+        const disputeEnd = Number(ctx.disputedAt) + DISPUTE_PERIOD;
+        const expired = ctx.now > disputeEnd;
+        const until = formatTime(disputeEnd);
         text = {
-            Arbitras: `Savininkas reikalauja ${claimed} ETH už žalą. Nuspręskite, kiek iš to skirti savininkui (0–${claimed} ETH).`,
-            Savininkas: `Pareikalavote ${claimed} ETH. Ginčą sprendžia arbitras.`,
-            Nuomininkas: `Savininkas reikalauja ${claimed} ETH iš užstato. Ginčą sprendžia arbitras.`,
+            Arbitras: expired
+                ? `Savininkas reikalauja ${claimed} ETH už žalą. Sprendimo terminas (${until}) praėjo – vis dar galite spręsti, kol šalys neužbaigė ginčo.`
+                : `Savininkas reikalauja ${claimed} ETH už žalą. Nuspręskite, kiek iš to skirti savininkui (0–${claimed} ETH) iki ${until}.`,
+            Savininkas: expired
+                ? "Arbitras laiku nesprendė. Galite užbaigti ginčą: nuoma jums, visas užstatas grįš nuomininkui."
+                : `Pareikalavote ${claimed} ETH. Ginčą sprendžia arbitras (iki ${until}).`,
+            Nuomininkas: expired
+                ? "Arbitras laiku nesprendė. Galite užbaigti ginčą ir atgauti visą užstatą."
+                : `Savininkas reikalauja ${claimed} ETH iš užstato. Ginčą sprendžia arbitras (iki ${until}).`,
         }[role];
     } else {
         const ended = state === "Cancelled" ? "Rezervacija atšaukta." : "Nuoma baigta.";
@@ -264,6 +282,7 @@ function updateButtons() {
     const { role, state, d, pending, now } = ctx;
     const claimAt = Number(d._dueTime) + GRACE_PERIOD;
     const finalizeAt = Number(d._returnedAt) + CONFIRM_PERIOD;
+    const disputeEnd = Number(ctx.disputedAt) + DISPUTE_PERIOD;
 
     const allowed = {
         reserveBtn:       state === "Listed"   && role === "Svetimas" && valid.days,
@@ -276,6 +295,8 @@ function updateButtons() {
         finalizeBtn:      state === "Returned" && role === "Nuomininkas" && now > finalizeAt,
         resolveBtn:       state === "Disputed" && role === "Arbitras" && valid.award,
         withdrawBtn:      pending > 0n,
+        finalizeDisputeBtn: state === "Disputed" && (role === "Savininkas" || role === "Nuomininkas")
+            && now > disputeEnd,
     };
 
     const showAll = showAllEl.checked;
@@ -286,6 +307,10 @@ function updateButtons() {
     $("claimHint").textContent = state === "Active" && role === "Savininkas"
         ? (now > claimAt ? " Terminas praėjo – galite pasiimti užstatą."
             : ` „Pasiimti užstatą“ bus galima nuo ${formatTime(claimAt)}, jei daiktas nebus grąžintas.`)
+        : "";
+    $("disputeHint").textContent = state === "Disputed" && (role === "Savininkas" || role === "Nuomininkas")
+        ? (now > disputeEnd ? " Arbitras laiku nesprendė – galite užbaigti ginčą."
+            : ` „Užbaigti ginčą“ bus galima nuo ${formatTime(disputeEnd)}, jei arbitras neišspręs.`)
         : "";
     $("finalizeHint").textContent = state === "Returned" && role === "Nuomininkas"
         ? (now > finalizeAt ? " Savininkas nereagavo – galite užbaigti nuomą ir atgauti užstatą."
@@ -303,6 +328,7 @@ async function sendTx(label, makeTx) {
         return;
     }
 
+    busy = true;
     disableAllButtons();
     try {
         setStatus("", ` ${label}: patvirtinkite transakciją MetaMask'e…`);
@@ -317,11 +343,28 @@ async function sendTx(label, makeTx) {
         setStatus("err", "Klaida – " + label + ": " + explainError(err));
     }
 
+    busy = false;
+    await safeRefresh();
+}
+
+// v0.3: atnaujinimo klaida nebėra nutylima – parodoma vartotojui
+async function safeRefresh() {
     try {
         await refresh();
     } catch (err) {
         console.error(err);
+        $("message").textContent = "Nepavyko nuskaityti sutarties duomenų: " + (err.shortMessage || err.message) +
+            ". Patikrinkite, ar veikia Hardhat node ir ar sutartis įdiegta.";
     }
+}
+
+// v0.3: kai tinkle atsiranda naujas blokas (pvz. kitas dalyvis atliko veiksmą), puslapis atsinaujina pats
+let refreshQueued = false;
+async function onNewBlock() {
+    if (busy || !readContract || refreshQueued) return;
+    refreshQueued = true;
+    await safeRefresh();
+    refreshQueued = false;
 }
 
 function setStatus(kind, text) {
@@ -390,6 +433,9 @@ function onCancel() {
 function onWithdraw() {
     return sendTx("Lėšų atsiėmimas", () => contract.withdraw());
 }
+function onFinalizeDispute() {
+    return sendTx("Ginčo užbaigimas po termino", () => contract.finalizeDisputeAfterTimeout());
+}
 
 
 async function connect() {
@@ -434,11 +480,20 @@ async function setupAccount() {
     connectBtn.textContent = "Prisijungta ✓";
 
     contract = new ethers.Contract(contractInfo.address, contractInfo.abi, signer);
+
+    // v0.3: atskiras skaitymo kanalas. MetaMask talpina eth_call rezultatus pagal bloko numerį,
+    // todėl perkrovus Hardhat node (numeriai kartojasi) rodydavo senus duomenis.
+    if (!reader) {
+        reader = chainId === 31337 ? new ethers.JsonRpcProvider(LOCAL_RPC, chainId) : provider;
+        reader.on("block", onNewBlock);
+    }
+    readContract = new ethers.Contract(contractInfo.address, contractInfo.abi, reader);
     await refresh();
 }
 
 function resetView() {
     contract = undefined;
+    readContract = undefined;
     ctx = null;
     $("account").textContent = "neprisijungta";
     $("role").textContent = "–";
@@ -480,6 +535,7 @@ buttons.disputeBtn.addEventListener("click", onDispute);
 buttons.resolveBtn.addEventListener("click", onResolve);
 buttons.cancelBtn.addEventListener("click", onCancel);
 buttons.withdrawBtn.addEventListener("click", onWithdraw);
+buttons.finalizeDisputeBtn.addEventListener("click", onFinalizeDispute);
 
 for (const id of ["daysInput", "damageInput", "awardInput"]) {
     $(id).addEventListener("input", () => {
