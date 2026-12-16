@@ -1,0 +1,17 @@
+{
+  "name": "nuoma-su-uzstatu",
+  "version": "1.0.0",
+  "description": "Daikto nuoma su užstatu – išmanioji sutartis ir DApp",
+  "scripts": {
+    "compile": "hardhat compile",
+    "test": "hardhat test",
+    "node": "hardhat node",
+    "deploy": "hardhat run scripts/deploy.js --network localhost"
+  },
+  "author": "",
+  "license": "ISC",
+  "devDependencies": {
+    "@nomicfoundation/hardhat-toolbox": "^5.0.0",
+    "hardhat": "^2.30.0"
+  }
+}
