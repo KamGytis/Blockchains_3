@@ -32,10 +32,43 @@
   <p>Terminas: <span id="dueTime">–</span></p>
 </section>
 
+
 <section>
   <h2>Veiksmai</h2>
-  <label>Dienų skaičius: <input type="number" id="daysInput" min="1" max="30" value="3"></label>
-  <button id="reserveBtn">Rezervuoti</button>
+
+  <h3>Nuomininkas</h3>
+  <p>
+    <label>Dienų skaičius: <input type="number" id="daysInput" min="1" max="30" value="3"></label>
+    <button id="reserveBtn">Rezervuoti</button>
+  </p>
+  <p>
+    <button id="returnBtn">Grąžinau daiktą</button>
+    <button id="finalizeBtn">Užbaigti (savininkas nereaguoja) ⏱</button>
+  </p>
+
+  <h3>Savininkas</h3>
+  <p>
+    <button id="handoverBtn">Patvirtinti perdavimą</button>
+    <button id="confirmReturnBtn">Patvirtinti grąžinimą</button>
+    <button id="claimDepositBtn">Pasiimti užstatą (negrąžinta) ⏱</button>
+  </p>
+  <p>
+    <label>Žala, ETH: <input type="text" id="damageInput" value="0.05"></label>
+    <button id="disputeBtn">Pareikšti žalą</button>
+  </p>
+
+  <h3>Arbitras</h3>
+  <p>
+    <label>Savininkui skirti, ETH: <input type="text" id="awardInput" value="0.03"></label>
+    <button id="resolveBtn">Išspręsti ginčą</button>
+  </p>
+
+  <h3>Bendri</h3>
+  <p>
+    <button id="cancelBtn">Atšaukti rezervaciją</button>
+    <button id="withdrawBtn">Atsiimti lėšas</button>
+    Jums priklauso: <span id="pending">–</span> ETH
+  </p>
 </section>
 
 <script type="module" src="/src/main.js"></script>
