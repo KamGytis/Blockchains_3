@@ -1,0 +1,37 @@
+<!doctype html>
+<html lang="lt">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+  <title>Daikto nuoma su užstatu</title>
+</head>
+<body>
+<h1>Daikto nuoma su užstatu</h1>
+
+<section>
+  <button id="connectBtn">Prisijungti per MetaMask</button>
+  <p>Paskyra: <span id="account">neprisijungta</span></p>
+  <p>Tinklas: <span id="network">–</span></p>
+  <p id="networkWarning" style="color: red; display: none">
+    ⚠ Netinkamas tinklas. MetaMask'e pasirinkite „Hardhat Local“ (chain ID 31337).
+  </p>
+  <p id="message"></p>
+</section>
+
+<section>
+  <h2>Nuoma</h2>
+  <p>Daiktas: <span id="itemName">-</span></p>
+  <p>Kaina už dieną: <span id="price">-</span> ETH</p>
+  <p>Užstatas: <span id="deposit">-</span> ETH</p>
+  <p>Nuomos trukmė: <span id="rentalDays">-</span> d.</p>
+  <p>Būsena: <span id="state">-</span></p>
+  <p>Savininkas: <span id="owner">-</span></p>
+  <p>Nuomininkas: <span id="renter">-</span></p>
+  <p>Arbitras: <span id="arbiter">-</span></p>
+  <p>Terminas: <span id="dueTime">-</span></p>
+</section>
+
+
+<script type="module" src="/src/main.js"></script>
+</body>
+</html>
