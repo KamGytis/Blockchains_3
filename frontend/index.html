@@ -12,6 +12,7 @@
   <button id="connectBtn">Prisijungti per MetaMask</button>
   <p>Paskyra: <span id="account">neprisijungta</span></p>
   <p>Tinklas: <span id="network">–</span></p>
+  <p>Jūsų vaidmuo: <span id="role">–</span></p>
   <p id="networkWarning" style="color: red; display: none">
     ⚠ Netinkamas tinklas. MetaMask'e pasirinkite „Hardhat Local“ (chain ID 31337).
   </p>
@@ -20,17 +21,22 @@
 
 <section>
   <h2>Nuoma</h2>
-  <p>Daiktas: <span id="itemName">-</span></p>
-  <p>Kaina už dieną: <span id="price">-</span> ETH</p>
-  <p>Užstatas: <span id="deposit">-</span> ETH</p>
-  <p>Nuomos trukmė: <span id="rentalDays">-</span> d.</p>
-  <p>Būsena: <span id="state">-</span></p>
-  <p>Savininkas: <span id="owner">-</span></p>
-  <p>Nuomininkas: <span id="renter">-</span></p>
-  <p>Arbitras: <span id="arbiter">-</span></p>
-  <p>Terminas: <span id="dueTime">-</span></p>
+  <p>Daiktas: <span id="itemName">–</span></p>
+  <p>Kaina už dieną: <span id="price">–</span> ETH</p>
+  <p>Užstatas: <span id="deposit">–</span> ETH</p>
+  <p>Nuomos trukmė: <span id="rentalDays">–</span> d.</p>
+  <p>Būsena: <span id="state">–</span></p>
+  <p>Savininkas: <span id="owner">–</span></p>
+  <p>Nuomininkas: <span id="renter">–</span></p>
+  <p>Arbitras: <span id="arbiter">–</span></p>
+  <p>Terminas: <span id="dueTime">–</span></p>
 </section>
 
+<section>
+  <h2>Veiksmai</h2>
+  <label>Dienų skaičius: <input type="number" id="daysInput" min="1" max="30" value="3"></label>
+  <button id="reserveBtn">Rezervuoti</button>
+</section>
 
 <script type="module" src="/src/main.js"></script>
 </body>
