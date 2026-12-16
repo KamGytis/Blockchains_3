@@ -6,78 +6,128 @@
   <title>Daikto nuoma su užstatu</title>
 </head>
 <body>
-<h1>Daikto nuoma su užstatu</h1>
 
-<section>
-  <button id="connectBtn">Prisijungti per MetaMask</button>
-  <p>Paskyra: <span id="account">neprisijungta</span></p>
-  <p>Tinklas: <span id="network">–</span></p>
-  <p>Jūsų vaidmuo: <span id="role">–</span></p>
-  <p id="networkWarning" style="color: red; display: none">
+<header class="top">
+  <div class="wrap">
+    <div class="title-row">
+      <h1>Daikto nuoma su užstatu</h1>
+      <button id="connectBtn" class="btn primary">Prisijungti per MetaMask</button>
+    </div>
+    <ul class="stats">
+      <li class="chip">Tinklas <span class="n" id="network">–</span></li>
+      <li class="chip hot">Vaidmuo <span class="n" id="role">–</span></li>
+      <li class="chip">Būsena <span class="n" id="stateChip">–</span></li>
+    </ul>
+    <ol class="stepper" id="stepper" aria-label="Nuomos eiga">
+      <li>Paskelbta</li>
+      <li>Rezervuota</li>
+      <li>Perduota</li>
+      <li>Grąžinta</li>
+      <li>Baigta</li>
+    </ol>
+  </div>
+</header>
+
+<main class="wrap">
+  <p id="networkWarning" class="msg" data-kind="err" style="display: none">
     ⚠ Netinkamas tinklas. MetaMask'e pasirinkite „Hardhat Local“ (chain ID 31337).
   </p>
-  <p id="message"></p>
-</section>
+  <p id="message" class="msg"></p>
 
-<section>
-  <h2>Nuoma</h2>
-  <p>Daiktas: <span id="itemName">–</span></p>
-  <p>Kaina už dieną: <span id="price">–</span> ETH</p>
-  <p>Užstatas: <span id="deposit">–</span> ETH</p>
-  <p>Nuomos trukmė: <span id="rentalDays">–</span> d.</p>
-  <p>Būsena: <span id="state">–</span></p>
-  <p>Savininkas: <span id="owner">–</span></p>
-  <p>Nuomininkas: <span id="renter">–</span></p>
-  <p>Arbitras: <span id="arbiter">–</span></p>
-  <p>Terminas: <span id="dueTime">–</span></p>
-</section>
+  <section class="next" aria-live="polite">
+    <span class="next-label">Kitas žingsnis</span>
+    <p id="nextStep">Prisijunkite per MetaMask, kad matytumėte nuomos būseną ir savo veiksmus.</p>
+  </section>
 
+  <section class="box" id="actionsBox">
+    <h2>Jūsų veiksmai</h2>
+    <p id="txStatus" class="msg" aria-live="polite"></p>
 
-<section>
-  <h2>Veiksmai</h2>
+    <div class="group" data-group="renter">
+      <h3>Nuomininkas</h3>
+      <div id="reserveForm">
+        <div class="field">
+          <label for="daysInput">Dienų skaičius (1–30)
+            <input type="number" id="daysInput" min="1" max="30" step="1" value="3">
+          </label>
+          <button id="reserveBtn" class="btn primary">Rezervuoti</button>
+        </div>
+        <p class="hint" id="quote"></p>
+        <span class="err" id="daysErr"></span>
+      </div>
+      <div class="row">
+        <button id="returnBtn" class="btn primary">Grąžinau daiktą</button>
+        <button id="finalizeBtn" class="btn">Užbaigti (savininkas nereaguoja) ⏱</button>
+      </div>
+      <p class="hint" id="finalizeHint"></p>
+    </div>
 
-  <p id="txStatus"></p>
-  <p>
-    <label>
+    <div class="group" data-group="owner">
+      <h3>Savininkas</h3>
+      <div class="row">
+        <button id="handoverBtn" class="btn primary">Patvirtinti perdavimą</button>
+        <button id="confirmReturnBtn" class="btn primary">Patvirtinti grąžinimą (be žalos)</button>
+        <button id="claimDepositBtn" class="btn">Pasiimti užstatą (negrąžinta) ⏱</button>
+      </div>
+      <p class="hint" id="claimHint"></p>
+      <div class="field" style="margin-top: 10px">
+        <label for="damageInput">Žala, ETH <span class="hint" id="damageMax"></span>
+          <input type="text" id="damageInput" value="0.05" inputmode="decimal">
+        </label>
+        <button id="disputeBtn" class="btn danger">Pareikšti žalą</button>
+      </div>
+      <span class="err" id="damageErr"></span>
+    </div>
+
+    <div class="group" data-group="arbiter">
+      <h3>Arbitras</h3>
+      <p class="hint" id="claimedInfo"></p>
+      <div class="field">
+        <label for="awardInput">Savininkui skirti, ETH
+          <input type="text" id="awardInput" value="0.03" inputmode="decimal">
+        </label>
+        <button id="resolveBtn" class="btn primary">Išspręsti ginčą</button>
+      </div>
+      <span class="err" id="awardErr"></span>
+    </div>
+
+    <div class="group" data-group="common">
+      <h3>Lėšos ir atšaukimas</h3>
+      <div class="row">
+        <button id="withdrawBtn" class="btn primary">Atsiimti lėšas</button>
+        <button id="cancelBtn" class="btn danger">Atšaukti rezervaciją</button>
+      </div>
+    </div>
+
+    <label class="check" style="margin-top: 16px">
       <input type="checkbox" id="showAll">
-      Rodyti visus veiksmus (testavimui – sutartis atmes neleistinus)
+      Rodyti visų vaidmenų veiksmus (testavimui – sutartis atmes neleistinus)
     </label>
-  </p>
+  </section>
 
-  <h3>Nuomininkas</h3>
-  <p>
-    <label>Dienų skaičius: <input type="number" id="daysInput" min="1" max="30" value="3"></label>
-    <button id="reserveBtn">Rezervuoti</button>
-  </p>
-  <p>
-    <button id="returnBtn">Grąžinau daiktą</button>
-    <button id="finalizeBtn">Užbaigti (savininkas nereaguoja) ⏱</button>
-  </p>
+  <section class="box">
+    <h2>Nuoma</h2>
+    <dl class="sum">
+      <dt>Daiktas</dt><dd id="itemName">–</dd>
+      <dt>Kaina už dieną</dt><dd><span id="price">–</span> ETH</dd>
+      <dt>Užstatas</dt><dd><span id="deposit">–</span> ETH</dd>
+      <dt>Nuomos trukmė</dt><dd><span id="rentalDays">–</span> d.</dd>
+      <dt>Būsena</dt><dd><span class="badge" id="state">–</span></dd>
+      <dt>Grąžinti iki</dt><dd id="dueTime">–</dd>
+      <dt>Savininkas</dt><dd id="owner">–</dd>
+      <dt>Nuomininkas</dt><dd id="renter">–</dd>
+      <dt>Arbitras</dt><dd id="arbiter">–</dd>
+    </dl>
+  </section>
 
-  <h3>Savininkas</h3>
-  <p>
-    <button id="handoverBtn">Patvirtinti perdavimą</button>
-    <button id="confirmReturnBtn">Patvirtinti grąžinimą</button>
-    <button id="claimDepositBtn">Pasiimti užstatą (negrąžinta) ⏱</button>
-  </p>
-  <p>
-    <label>Žala, ETH: <input type="text" id="damageInput" value="0.05"></label>
-    <button id="disputeBtn">Pareikšti žalą</button>
-  </p>
-
-  <h3>Arbitras</h3>
-  <p>
-    <label>Savininkui skirti, ETH: <input type="text" id="awardInput" value="0.03"></label>
-    <button id="resolveBtn">Išspręsti ginčą</button>
-  </p>
-
-  <h3>Bendri</h3>
-  <p>
-    <button id="cancelBtn">Atšaukti rezervaciją</button>
-    <button id="withdrawBtn">Atsiimti lėšas</button>
-    Jums priklauso: <span id="pending">–</span> ETH
-  </p>
-</section>
+  <section class="box">
+    <h2>Paskyra</h2>
+    <dl class="sum">
+      <dt>Adresas</dt><dd id="account">neprisijungta</dd>
+      <dt>Jums priklauso</dt><dd><span id="pending">–</span> ETH</dd>
+    </dl>
+  </section>
+</main>
 
 <script type="module" src="/src/main.js"></script>
 </body>
