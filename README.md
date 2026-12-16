@@ -1,8 +1,5 @@
 # Daikto nuoma su užstatu – išmanioji sutartis ir DApp
 
-Darbas atliktas individualiai.
-Pasirinktas savarankiškas verslo modelis: daikto nuoma su užstatu ir arbitru.
-
 ## 1. Sprendžiama problema
 
 Žmonės nuomoja vieni kitiems daiktus (dviratį, fotoaparatą, įrankius). Abi pusės rizikuoja:
@@ -10,7 +7,7 @@ Pasirinktas savarankiškas verslo modelis: daikto nuoma su užstatu ir arbitru.
 - **savininkas**, kad daiktas negrįš arba bus sugadintas;
 - **nuomininkas**, kad sumokės, o daikto negaus, arba kad savininkas be pagrindo pasiliks užstatą.
 
-Sutartis veikia kaip neutralus tarpininkas: ji laiko nuomos mokestį ir užstatą, kol abi pusės atliks savo veiksmus. Pinigus paskirsto pagal iš anksto žinomas taisykles, o ginčą dėl žalos sprendžia trečioji šalis.
+Sutartis veikia kaip neutralus tarpininkas (escrow): ji laiko nuomos mokestį ir užstatą, kol abi pusės atliks savo veiksmus. Pinigus paskirsto pagal iš anksto žinomas taisykles, o ginčą dėl žalos sprendžia trečioji šalis, arbitras.
 
 ## 2. Dalyviai ir jų teisės
 
@@ -54,6 +51,9 @@ flowchart TD
 ```
 
 Punktyrinė rodyklė su ⏱ – veiksmas galimas tik praėjus terminui. Žalia – sėkminga pabaiga, raudona – atšaukta, geltona – ginčas.
+
+Galutinės būsenos: **`Completed`** (lėšos paskirstytos) ir **`Cancelled`** (rezervacija atšaukta, viskas grąžinta nuomininkui).
+
 ## 4. Pagrindiniai veiksmai
 
 | # | Veiksmas | Funkcija | Kas | Būsena prieš → po | Lėšos |
@@ -181,56 +181,193 @@ sequenceDiagram
 | Nėra ginčų | **Arbitras** ir dalinis užstato padalijimas |
 | Neveikiančio dalyvio problema neišspręsta | Kiekvienam etapui numatyta, kaip judėti toliau, jei kita šalis nereaguoja |
 
-## 9. Projekto struktūra
+
+## 9. Decentralizuota aplikacija (DApp)
+
+Interneto sąsaja (`frontend/`) leidžia kiekvienam dalyviui per MetaMask matyti nuomos būseną ir atlikti tik jam leidžiamus veiksmus.
+
+- **Prisijungimas per MetaMask** – rodoma aktyvi paskyra, tinklas ir vaidmuo (Savininkas / Nuomininkas / Arbitras / Svetimas). Jei pasirinktas ne Hardhat tinklas, rodomas įspėjimas ir sutartis neskaitoma.
+- **Proceso juosta** – Paskelbta → Rezervuota → Perduota → Grąžinta → Baigta (ginčas ir atšaukimas pažymimi atskirai).
+- **„Kitas žingsnis“** – pagal vaidmenį ir būseną paaiškina, ką daryti dabar, su konkrečiomis terminų datomis.
+- **Veiksmai** – rodomi tik prisijungusio vaidmens veiksmai; mygtukas aktyvus tik tada, kai veiksmas leidžiamas dabartinėje būsenoje.
+  Varnelė „Rodyti visų vaidmenų veiksmus“ (testavimui) įjungia visus mygtukus – taip galima parodyti, kad **sutartis pati atmeta** neleistinus veiksmus. Mygtukų slėpimas yra tik patogumas, teisės tikrinamos sutartyje (`require`).
+- **Formos** – rezervuojant iš karto parodoma mokėtina suma; dienų skaičius, žalos ir arbitro sumos tikrinamos rašant.
+- **Transakcijos eiga** – „patvirtinkite MetaMask'e…“ → „laukiama patvirtinimo bloke…“ (su tx hash) → „patvirtinta“ (bloko numeris ir `gasUsed`); po to duomenys atnaujinami.
+- **Klaidos** – atskiriama, ar transakcija atmesta piniginėje, ar ją atmetė sutartis (rodoma `require` priežastis, pvz. „Tik savininkas“).
+- **Paskyros keitimas** – pakeitus paskyrą MetaMask'e, vaidmuo, duomenys ir veiksmai atsinaujina automatiškai; pakeitus tinklą – puslapis perkraunamas.
+- **Prisitaikymas** prie mažų ekranų ir tamsi tema (pagal sistemos nustatymą).
+
+### GUI veiksmai ir sutarties funkcijos
+
+| Mygtukas / laukas | Kas mato | Kada aktyvus | Sutarties funkcija |
+|---|---|---|---|
+| Prisijungti per MetaMask | visi | – | (skaito `getDetails()`, `pendingWithdrawals()`) |
+| Dienų skaičius + **Rezervuoti** | Svetimas | `Listed` | `quote(days)` → `reserve(days)` + `value` |
+| **Atšaukti rezervaciją** | Nuomininkas, Savininkas | `Reserved` | `cancelReservation()` |
+| **Patvirtinti perdavimą** | Savininkas | `Reserved` | `confirmHandover()` |
+| **Grąžinau daiktą** | Nuomininkas | `Active` | `markReturned()` |
+| **Pasiimti užstatą (negrąžinta)**  | Savininkas | `Active`, po `dueTime + 1 d.` | `claimDeposit()` |
+| **Patvirtinti grąžinimą (be žalos)** | Savininkas | `Returned` | `confirmReturn()` |
+| Žala, ETH + **Pareikšti žalą** | Savininkas | `Returned` | `openDispute(wei)` |
+| **Užbaigti (savininkas nereaguoja)**  | Nuomininkas | `Returned`, po `returnedAt + 3 d.` | `finalizeAfterTimeout()` |
+| Savininkui skirti, ETH + **Išspręsti ginčą** | Arbitras | `Disputed` | `resolveDispute(wei)` |
+| **Atsiimti lėšas** | kas turi neatsiimtų lėšų | `pendingWithdrawals > 0` | `withdraw()` |
+
+## 10. Projekto struktūra
 
 ```
-contracts/Rental.sol      – išmanioji sutartis
-test/Rental.test.js       – automatiniai testai (Hardhat + Chai)
-scripts/deploy.js         – diegimas, adreso ir ABI įrašymas į frontend/src/contract.json
+contracts/Rental.sol        – išmanioji sutartis
+test/Rental.test.js         – automatiniai sutarties testai (Hardhat + Chai)
+scripts/deploy.js           – diegimas; įrašo adresą ir ABI į frontend/src/contract.json
+frontend/
+  index.html                – sąsajos struktūra
+  src/main.js               – DApp logika (ethers.js + MetaMask)
+  src/style.css             – stiliai
+  src/contract.json         – sugeneruojamas diegiant (į Git nekeliamas)
+docs/
+  EKRANVAIZDZIAI.md         – rankinio patikrinimo ekrano nuotraukos ir aprašas
+  img/                      – ekrano nuotraukos
 hardhat.config.js
 ```
 
-## 10. Paleidimas (v0.1)
+## 11. Paleidimas
 
-Reikalavimai: Node.js 20+ (testuota su 22), npm.
+### Naudotos versijos
+
+| Įrankis | Versija |
+|---|---|
+| Node.js | 24.11 (tinka 20+) |
+| Hardhat | 2.30 (`@nomicfoundation/hardhat-toolbox` 5) |
+| Solidity | 0.8.28 |
+| ethers.js | 6.17 |
+| Vite | žr. `frontend/package.json` |
+| MetaMask | naršyklės plėtinys |
+
+> ⚠ Nenaudokite `npm audit fix --force` – jis atnaujina Hardhat į 3 versiją, kuri nesuderinama su šiuo projektu.
+
+### Tinklo parametrai
+
+| Parametras | Reikšmė |
+|---|---|
+| RPC adresas | `http://127.0.0.1:8545` |
+| Chain ID | `31337` |
+| Valiuta | `ETH` |
+
+### 1. Priklausomybės (vieną kartą)
 
 ```bash
-npm install                 # priklausomybės
-npx hardhat compile         # kompiliavimas (Solidity 0.8.28)
-npx hardhat test            # testai
+npm install                 # sutarčiai ir testams (projekto šakniniame aplanke)
+cd frontend && npm install  # sąsajai
+cd ..
 ```
 
-Diegimas į vietinį tinklą:
+### 2. Paleidimas – trys terminalai
 
 ```bash
-# 1 terminalas – vietinis tinklas (RPC http://127.0.0.1:8545, chainId 31337)
+# 1 terminalas – vietinis Ethereum tinklas (palikti veikti)
 npx hardhat node
 
-# 2 terminalas – sutarties diegimas
+# 2 terminalas – sutarties diegimas (projekto šakniniame aplanke)
 npx hardhat run scripts/deploy.js --network localhost
+
+# 3 terminalas – sąsaja
+cd frontend
+npm run dev                 # atidaryti http://localhost:5173
 ```
 
-Diegimo skriptas naudoja Hardhat testines paskyras:
+**Kaip sąsaja gauna sutarties adresą ir ABI:** `scripts/deploy.js` po diegimo įrašo `{ address, chainId, abi }` į `frontend/src/contract.json`, o `frontend/src/main.js` jį importuoja (`import contractInfo from "./contract.json"`). Vite pastebi failo pasikeitimą ir perkrauna puslapį.
 
-| Paskyra | Vaidmuo |
+### 3. Paskyros ir pradiniai duomenys
+
+Diegimo skriptas naudoja Hardhat testines paskyras (jų privatūs raktai rodomi `npx hardhat node` išvestyje; jie vieši ir skirti tik vietiniam tinklui):
+
+| Hardhat paskyra | Adresas | Vaidmuo |
+|---|---|---|
+| #0 | `0xf39F…2266` | Savininkas (diegia sutartį) |
+| #1 | `0x7099…79C8` | Arbitras |
+| #2 | `0x3C44…93BC` | Nuomininkas (rezervuoja per DApp) |
+
+Pradiniai duomenys: „Kalnu dviratis“, 0.01 ETH už dieną, užstatas 0.1 ETH.
+
+### 4. MetaMask nustatymai
+
+1. **Pridėti tinklą:** Networks → Add a custom network → pavadinimas `Hardhat Local`, RPC `http://127.0.0.1:8545`, Chain ID `31337`, valiuta `ETH`.
+2. **Importuoti paskyras** #0, #1, #2 (Add account → Import account → privatus raktas iš `hardhat node` išvesties) ir patogumui pervadinti į Savininkas / Arbitras / Nuomininkas.
+3. **Prijungti visas paskyras prie svetainės:** ☰ → All Permissions → `localhost:5173` → pažymėti visas paskyras. Kitaip pakeitus paskyrą MetaMask'e puslapis jos nematys.
+4. Svetainei `localhost:5173` pasirinkti tinklą **Hardhat Local**.
+
+### 5. Demonstracija iš pradinės būsenos
+
+Naujam nuomos ciklui pakanka iš naujo paleisti diegimą (2 terminale) ir perkrauti puslapį – būsena vėl bus `Listed`.
+
+### Žinomos problemos ir sprendimai
+
+| Problema | Priežastis | Sprendimas |
+|---|---|---|
+| `could not decode result data` | Tuo adresu nėra sutarties (perkrautas `hardhat node`, bet neįdiegta iš naujo) arba MetaMask'e pasirinktas ne Hardhat tinklas | Paleisti deploy; MetaMask'e pasirinkti Hardhat Local |
+| `Transaction failed` / `could not coalesce error` po `hardhat node` perkrovimo | MetaMask prisimena seną paskyros nonce | Kiekvienai paskyrai: Settings → Developer tools → Delete activity and nonce data
+
+
+ Po sėkmingos transakcijos rodomi seni duomenys (kita būsena, kitas nuomininkas).  MetaMask talpina skaitymo rezultatus pagal bloko numerį; perkrovus tinklą numeriai kartojasi.  Po deploy „peršokti“ senus blokus: `npx hardhat console --network localhost` → `await network.provider.send("hardhat_mine", ["0x3e8"])`.
+
+## 12. Testavimas
+
+### Automatiniai sutarties testai
+
+```bash
+npx hardhat test
+```
+
+Rezultatas: **26 passing**.
+
+| Grupė | Kas tikrinama |
 |---|---|
-| #0 `0xf39F…2266` | Savininkas (diegia) |
-| #1 `0x7099…79C8` | Arbitras |
-| #2 `0x3C44…93BC` | Nuomininkas |
+| Diegimas | Pradiniai duomenys; savininkas negali būti arbitru |
+| Sėkminga eiga | Rezervacija → perdavimas → grąžinimas → patvirtinimas → abiejų atsiėmimas; tikrinami balansai ir įvykiai; sutarties balansas po visko lygus 0 |
+| Teisės | Svetimi adresai negali patvirtinti perdavimo, grąžinimo, pradėti ar spręsti ginčo; savininkas ir arbitras negali nuomotis; svetimas negali atšaukti |
+| Netinkami duomenys ir tvarka | Netinkama suma ir dienų skaičius; dviguba rezervacija; grąžinimas prieš perdavimą; patvirtinimas prieš grąžinimą; sąlygų keitimas po rezervacijos; žala > užstatas arba 0 |
+| Atšaukimas | Nuomininkas ir savininkas gali atšaukti (grąžinama visa suma); po perdavimo – negalima |
+| Ginčas | Arbitras skiria dalį užstato; negali skirti daugiau nei pareikalauta |
+| Terminai (`time.increase`) | Savininkas pasiima užstatą po termino + 1 d.; pavėluotas grąžinimas pažymimas įvykyje; nuomininkas užbaigia, jei savininkas nereaguoja 3 d. |
+| Lėšų apskaita | Negalima atsiimti du kartus; svetimas negali atsiimti; negalima užbaigti nuomos du kartus; sutarties balansas = neatsiimtų lėšų suma |
 
-Pradiniai duomenys: „Kalnų dviratis“, 0.01 ETH/d., užstatas 0.1 ETH.
+Kiekvienas atmetimo testas taip pat patikrina, kad atmestas veiksmas nepakeitė būsenos ar apskaitos.
 
-## 11. Testų rezultatai (v0.1)
+### Rankinis DApp patikrinimas su MetaMask
 
-```
-26 passing
-```
+Visi scenarijai patikrinti rankiniu būdu su trimis MetaMask paskyromis. Ekrano nuotraukos ir aprašas – **[docs/EKRANVAIZDZIAI.md](docs/EKRANVAIZDZIAI.md)**.
 
-Testuojama: diegimas; visa sėkminga eiga su balansų patikra; teisės (svetimi adresai, savininkas ir arbitras negali nuomotis); netinkama suma ir dienų skaičius; veiksmai ne ta tvarka; atšaukimas (nuomininko ir savininko); ginčas su daliniu užstatu; visi trys terminų scenarijai (`time.increase`); dvigubas atsiėmimas ir dvigubas užbaigimas; sutarties balanso ir apskaitos atitikimas.
+| Scenarijus | Rezultatas |
+|---|---|
+| Sėkminga eiga (rezervacija → perdavimas → grąžinimas → patvirtinimas → atsiėmimas) | ✅ |
+| Ginčas: žala 0.05 ETH, arbitras skiria 0.03 ETH; savininkas gauna 0.09, nuomininkas 0.07 ETH | ✅ |
+| Rezervacijos atšaukimas, visa suma grąžinta | ✅ |
+| Neleistinas veiksmas (nuomininkas spaudžia „Patvirtinti perdavimą“) – sutartis atmeta „Tik savininkas“ | ✅ |
+| Transakcijos atmetimas MetaMask lange – rodoma „atšaukta piniginėje“ | ✅ |
+| Netinkama įvestis (arbitras įveda daugiau nei pareikalauta) – klaida rodoma iš karto | ✅ |
+| Paskyros keitimas MetaMask'e – vaidmuo ir veiksmai atsinaujina | ✅ |
+| Telefono ekranas | ✅ |
+
+![Sėkminga eiga – perduota](docs/img/06-perduota-savininkas.png)
+
+![Ginčas – arbitro vaizdas](docs/img/18-gincas-arbitras.png)
+
+### Faktinės gas sąnaudos (vietinis tinklas)
+
+| Veiksmas | Funkcija | gasUsed |
+|---|---|---|
+| Rezervacija | `reserve()` | 140 342 |
+| Perdavimo patvirtinimas | `confirmHandover()` | 75 172 |
+| Grąžinimas | `markReturned()` | 54 663 |
+| Grąžinimo patvirtinimas | `confirmReturn()` | 76 059 |
+| Žalos pareiškimas | `openDispute()` | 52 495 |
+| Ginčo sprendimas | `resolveDispute()` | 78 583 |
+| Rezervacijos atšaukimas | `cancelReservation()` | 53 486 |
+| Lėšų atsiėmimas | `withdraw()` | 30 433 |
 
 
-## 12. Šaltiniai ir DI naudojimas
+## 13. Šaltiniai ir DI naudojimas
 
-- Solidity, Hardhat, ethers.js dokumentacija.
-- Modelio idėja: užduoties sąlygos „Savarankiškai pasirinktas modelis“ (nuoma su užstatu).
-- DI pagalba: Naudota Claude Oppus 5.5 pagalbai rašant README.md, diagramų klaidų patikrinimui.  
+- [Solidity dokumentacija](https://docs.soliditylang.org/), [Hardhat](https://hardhat.org/docs), [ethers.js v6](https://docs.ethers.org/v6/), [MetaMask](https://docs.metamask.io/), [Vite](https://vite.dev/).
+- Sąsajos spalvų paletė ir elementų stilius perimti iš ankstesnio savo projekto (`zaidimas.css`).
+- DI pagalba: Naudota Claude Oppus 5.5 pagalbai rašant README.md, EKRANVAIZDZIAI.md, diagramų klaidų patikrinimui.
